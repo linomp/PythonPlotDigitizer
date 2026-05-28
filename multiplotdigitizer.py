@@ -8,6 +8,7 @@ import numpy as np
 import matplotlib as mpl
 import matplotlib.image as mpimg
 import fitz
+from scipy.ndimage import rotate as ndimage_rotate
 
 mpl.use('Qt5Agg')
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg
@@ -75,6 +76,8 @@ class ImageFile:
     def __init__(self, fname=None, page=1, dpi=PDF_RENDER_DPI):
         self.fname = None
         self.imgdata = None
+        self.raw_imgdata = None
+        self.rotation_degrees = 0.0
         self.page = 1
         self.page_count = None
         self.is_pdf = False
@@ -86,13 +89,32 @@ class ImageFile:
         self.fname = fname
         self.page = page
         self.dpi = dpi
+        self.rotation_degrees = 0.0
         if fname.lower().endswith(".pdf"):
             self.is_pdf = True
-            self.imgdata, self.page_count = self._load_pdf_page(fname, page, dpi)
+            loaded_image, self.page_count = self._load_pdf_page(fname, page, dpi)
         else:
             self.is_pdf = False
             self.page_count = None
-            self.imgdata = mpimg.imread(fname)
+            loaded_image = mpimg.imread(fname)
+        self.raw_imgdata = loaded_image.astype(np.float32)
+        self.imgdata = self.raw_imgdata.copy()
+
+    def set_rotation(self, degrees):
+        self.rotation_degrees = degrees
+        if self.raw_imgdata is None:
+            return
+        if degrees == 0:
+            self.imgdata = self.raw_imgdata.copy()
+            return
+        self.imgdata = ndimage_rotate(
+            self.raw_imgdata,
+            -degrees,
+            reshape=True,
+            order=1,
+            mode="constant",
+            cval=1.0,
+        ).astype(np.float32)
 
     @staticmethod
     def get_pdf_page_count(fname):
@@ -183,7 +205,11 @@ class MainApplication:
         self.win.logycheck.stateChanged.connect(self.logy_bottom_change_cb)
         self.win.logytopcheck.stateChanged.connect(self.logy_top_change_cb)
         self.win.browse_button.pressed.connect(self.browse_image_cb)
+        self.win.rotation_apply_button.pressed.connect(self.apply_rotation_cb)
+        self.win.rotation_degrees_input.returnPressed.connect(self.apply_rotation_cb)
         self.win.loadcsv_button.setVisible(False)
+
+        self.set_rotation_controls_enabled(False)
 
         self.win.flow_units_combo.setCurrentIndex(0)
         self.win.custom_flow_widget.setVisible(False)
@@ -201,6 +227,69 @@ class MainApplication:
 
     def has_image_loaded(self):
         return self.image_data.imgdata is not None
+
+    def set_rotation_controls_enabled(self, enabled):
+        self.win.rotation_degrees_input.setEnabled(enabled)
+        self.win.rotation_apply_button.setEnabled(enabled)
+
+    def reset_digitization_state(self):
+        self.state.mode = "select_axes"
+        self.state.axes_ready = False
+        self.dataset = MultiPlotDataset("default")
+        self.imgaxes = MultiPlotAxes("axes1")
+        self.pending_bottom_mpl = None
+        self.locked_mpl_x = None
+        self.clear_vertical_guide()
+        self.clear_preview_marker()
+        self.clear_pending_bottom_marker()
+        self.vertical_guide = None
+        self.preview_marker = None
+        self.pending_bottom_marker = None
+
+    def confirm_rotation(self):
+        reply = QtWidgets.QMessageBox.question(
+            self.win,
+            "Rotate chart",
+            "Rotating the chart will erase all datapoints and reset axis calibration.\n\n"
+            "This cannot be undone.\n\nContinue?",
+            QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
+            QtWidgets.QMessageBox.No,
+        )
+        return reply == QtWidgets.QMessageBox.Yes
+
+    def apply_rotation_cb(self):
+        if not self.has_image_loaded():
+            self.set_status_message(LOAD_IMAGE_MESSAGE)
+            return
+        text = self.win.rotation_degrees_input.text().strip()
+        if text == "":
+            QtWidgets.QMessageBox.warning(
+                self.win,
+                "Invalid rotation",
+                "Enter a number of degrees.",
+            )
+            return
+        try:
+            degrees = float(text)
+        except ValueError:
+            QtWidgets.QMessageBox.warning(
+                self.win,
+                "Invalid rotation",
+                "Enter a number of degrees.",
+            )
+            return
+        if degrees == self.image_data.rotation_degrees:
+            return
+        if not self.confirm_rotation():
+            self.win.rotation_degrees_input.setText(
+                format_one_decimal(self.image_data.rotation_degrees)
+            )
+            return
+        self.image_data.set_rotation(degrees)
+        self.win.rotation_degrees_input.setText(format_one_decimal(degrees))
+        self.reset_digitization_state()
+        self.refresh_plot_display()
+        self.set_status_message(AXIS_STEP_MESSAGES["xaxis1"])
 
     def show_plot_placeholder(self):
         ax_main = self.plotwdg.ax_main
@@ -717,15 +806,9 @@ class MainApplication:
             return
 
         self.update_filename_display()
-        self.state.mode = "select_axes"
-        self.state.axes_ready = False
-        self.dataset = MultiPlotDataset("default")
-        self.imgaxes = MultiPlotAxes("axes1")
-        self.pending_bottom_mpl = None
-        self.locked_mpl_x = None
-        self.vertical_guide = None
-        self.preview_marker = None
-        self.pending_bottom_marker = None
+        self.win.rotation_degrees_input.setText("0")
+        self.set_rotation_controls_enabled(True)
+        self.reset_digitization_state()
         self.refresh_plot_display()
         self.set_status_message(AXIS_STEP_MESSAGES["xaxis1"])
 
