@@ -1,50 +1,80 @@
-# Python Plot Digitizer
+# Pump Curve Digitizer (Multiplot)
 
-This is a plot digitizer written in Python using PyQt5 and Matplotlib. With an interface inspired partly by [WebPlotDigitizer](https://automeris.io/WebPlotDigitizer/), this app (with only 2 source files!) can handle multiple datasets with different plotting options, and can save the data, sorted, to csv. Linear, semi-log, and log-log plots are supported. 
-
-
-
-## Quick Guide
-
-Using the Python Plot Digitizer goes like this:
-
-* Start up, and load the image using "Browse Image"
-* Choose any 3 points (preferably on the axes and far apart) with their associated plot coordinates. Coordinates are entered "x,y" with the comma. Left click adds the next point, right click resets the previous point. Use the arrow keys to nudge points around.
-* After the coordinate system is set, the transformation is calculated, and you can start adding datapoints. Left-click adds new datapoints, right-click removes the last datapoint, and the arrow keys nudge the most recent datapoint. 
-* You can change the dataset settings to customize the label, marker type, and marker color. You can also add new datasets. 
+A desktop tool for digitizing stacked pump performance charts, typically **head vs flow** on the bottom plot and **power vs flow** on the top plot, sharing a common flow (x) axis.
 
 
+## Installation
 
-### Features Not Yet Implemented
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
 
-The following are not yet implemented:
+On Linux, if the app fails to start with a Qt `xcb` plugin error, install:
 
-* Load CSV Data - Loads a dataset onto the current image from a csv file
-* Edit Datapoints - Select, move, or delete datapoints
-* Redo - Use Ctrl-R to re-add a datapoint after deletion
-* Help - A help window to remind you how to use the application
+```bash
+sudo apt install libxcb-xinerama0
+```
 
+Alternatively, run with Wayland:
 
-
-## Screenshots
-
-
-
-![Screenshot 1](screenshots/screenshot_28Jul2020.png)
-
-
-
-
-
-![Screenshot 2](screenshots/screenshot_28Jul2020_1.png)
+```bash
+QT_QPA_PLATFORM=wayland python multiplotdigitizer.py
+```
 
 
+## Run
 
-![Screenshot 2](screenshots/screenshot_28Jul2020_2.png)
+From the project root:
+
+```bash
+python multiplotdigitizer.py
+```
+
+Supported image formats: PNG, JPG, BMP.
 
 
+## Quick workflow
+
+1. **Browse Image** — load a pump curve chart.
+2. **Calibrate axes** (6 steps) — the status bar guides you through:
+   - Shared x-axis start and end (flow)
+   - Bottom plot y-axis start and end
+   - Top plot y-axis start and end  
+   Click each point on the chart, then enter its known value. Right-click undoes the previous anchor.
+3. **Digitize points** — click a point on a **bottom** plot curve (green marker), then click the matching point on the **top** plot at the same flow (red marker). A purple dashed vertical line links the two selections.
+4. **Export** — use **Export to SAM4-compliant CSV** or **Add to Clipboard**.
 
 
+## Configuration
 
-![Screenshot 2](screenshots/screenshot_28Jul2020_3.png)
+| Setting | Description |
+|---------|-------------|
+| **Plot layout** | Which quantity is on top vs bottom (power/head or head/power). |
+| **Speed (RPM)** | Applied to every exported row. Export prompts for confirmation if empty. |
+| **Flow units** | Input flow axis units: `m³/h` (default), `l/s`, or custom. Output is always `m³/h`. `l/s` values are multiplied by 3.6. |
+| **Power** | Mechanical (P2) or Electrical (P1) — determines which power column is filled on export. |
+| **Log scale** | Optional log scaling for x, bottom y, and top y axes. |
 
+Use **Recalibrate axes** to redo axis calibration without reloading the image. **Clear datapoints** removes all digitized points.
+
+
+## Export columns
+
+| Column | Description |
+|--------|-------------|
+| `flow_m^3/h` | Flow, always in m³/h |
+| `head_m` | Head value from whichever plot is configured as head |
+| `electrical_power_kW` | Filled when Electrical (P1) is selected |
+| `power_kW` | Filled when Mechanical (P2) is selected |
+| `speed_RPM` | Speed from the RPM input field |
+
+All numeric values are rounded to one decimal place. Clipboard output is tab-separated with a header row, ready to paste into Google Sheets.
+
+
+## Tips
+
+- Hold **Ctrl** while moving the mouse to enable the magnifier inset.
+- **Right-click** cancels an in-progress top-plot selection, or removes the last completed datapoint when picking on the bottom plot.
+- Anchor markers: blue = x-axis and bottom y-axis, orange = top y-axis. Datapoints: green = bottom, red = top.
