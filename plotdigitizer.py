@@ -319,6 +319,7 @@ class MainApplication:
         self.plotwdg.fig.canvas.mpl_connect('key_press_event',self.keypress_cb)
         self.textbox.returnPressed.connect(self.textbox_finished_cb)
         self.win.exportdatabutton.pressed.connect(self.export_data_cb)
+        self.win.copyclipboardbutton.pressed.connect(self.copy_to_clipboard_cb)
         self.win.changeaxbutton.pressed.connect(self.change_ax_cb)
         self.win.editdatasetbutton.pressed.connect(self.edit_dataset_cb)
         self.win.deletedatasetbutton.pressed.connect(self.delete_dataset_cb)
@@ -365,7 +366,7 @@ class MainApplication:
         elif self.state.mode == "select_datapoint":
             self.select_datapoint(event)
         elif self.state.mode == "edit_datapoints":
-            self.move_datapoint(event)
+            self.edit_datapoints(event)
 
     def edit_datapoints(self,event):
         pass
@@ -410,8 +411,11 @@ class MainApplication:
         figx = self.plotwdg.pos().x()
         figy = self.plotwdg.pos().y()
         
-        self.textbox.move(figx+event.x,figy+figheight-event.y)
-        self.label_tb.move(figx+event.x,figy+figheight-event.y-30)
+        popup_x = int(figx + event.x)
+        popup_y = int(figy + figheight - event.y)
+
+        self.textbox.move(popup_x, popup_y)
+        self.label_tb.move(popup_x, popup_y - 30)
         self.textbox.setVisible(True)
         self.label_tb.setVisible(True)
 
@@ -589,6 +593,17 @@ class MainApplication:
         self.update_inset(event.x,event.y)
         canvas.draw()
 
+    def get_exported_dataset(self):
+        active_dataset = self.get_active_dataset()
+        exported_dataset = self.imgaxes.transform_dataset_to_img(active_dataset)
+        exported_dataset.sort_dataset()
+        return exported_dataset
+
+    def format_dataset_for_spreadsheet(self, dataset):
+        return "\n".join(
+            f"{point.x}\t{point.y}" for point in dataset.points
+        )
+
     def export_data_cb(self):
         outfile = QtWidgets.QFileDialog.getSaveFileName(self.win,'Open file', \
                 self.state.workingdir+"/"+'digitized_data.csv','Comma separated variable file (*.csv)')
@@ -598,15 +613,20 @@ class MainApplication:
             print("Saving file to: ")
             print(outfile[0])
             print("Exporting dataset: ")
-            active_dataset = self.get_active_dataset()
-            dsT = self.imgaxes.transform_dataset_to_img(active_dataset)
-            dsT.sort_dataset()
-            print(dsT)
+            exported_dataset = self.get_exported_dataset()
+            print(exported_dataset)
             with open(outfile[0],'w') as f:
                 wtr = csv.writer(f,delimiter=',')
-                for p in range(len(dsT.points)):
-                    wtr.writerow([dsT.points[p].x,dsT.points[p].y])
-            print("File saved. ("+str(len(dsT))+" datapoints) ")
+                for point in exported_dataset.points:
+                    wtr.writerow([point.x, point.y])
+            print("File saved. ("+str(len(exported_dataset))+" datapoints) ")
+
+    def copy_to_clipboard_cb(self):
+        exported_dataset = self.get_exported_dataset()
+        QtWidgets.QApplication.clipboard().setText(
+            self.format_dataset_for_spreadsheet(exported_dataset)
+        )
+        print("Copied to clipboard. ("+str(len(exported_dataset))+" datapoints) ")
 
     def change_ax_cb(self):
         self.state.mode = "select_axes"
