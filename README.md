@@ -30,7 +30,7 @@ From the project root:
 python multiplotdigitizer.py
 ```
 
-Supported image formats: PNG, JPG, BMP.
+Supported formats: PNG, JPG, and PDF. For PDFs you choose which page to digitize when opening the file.
 
 
 ## Quick workflow

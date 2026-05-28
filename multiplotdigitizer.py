@@ -4,8 +4,10 @@ from PyQt5 import uic
 import sys
 import os
 import csv
+import numpy as np
 import matplotlib as mpl
 import matplotlib.image as mpimg
+import fitz
 
 mpl.use('Qt5Agg')
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg
@@ -32,8 +34,10 @@ AXIS_STEP_MESSAGES = {
     "ytop2": "Step 6/6: Click the end of the top plot y-axis, then enter its value.",
 }
 
-LOAD_IMAGE_MESSAGE = "Step 1: Load an image using Browse Image."
-PLOT_PLACEHOLDER_MESSAGE = "Load an image to begin\n\nUse Browse Image on the left"
+LOAD_IMAGE_MESSAGE = "Step 1: Load a chart using Browse Image."
+PLOT_PLACEHOLDER_MESSAGE = "Load a chart to begin\n\nUse Browse Image on the left"
+
+PDF_RENDER_DPI = 150
 
 EXPORT_HEADER = ["flow_m^3/h", "head_m", "electrical_power_kW", "power_kW", "speed_RPM"]
 LS_TO_M3H = 3.6
@@ -68,17 +72,53 @@ class MplCanvas(FigureCanvasQTAgg):
 
 
 class ImageFile:
-    def __init__(self, fname=None):
+    def __init__(self, fname=None, page=1, dpi=PDF_RENDER_DPI):
+        self.fname = None
+        self.imgdata = None
+        self.page = 1
+        self.page_count = None
+        self.is_pdf = False
+        self.dpi = dpi
         if fname:
-            self.fname = fname
-            self.imgdata = mpimg.imread(fname)
+            self.load(fname, page=page, dpi=dpi)
+
+    def load(self, fname, page=1, dpi=PDF_RENDER_DPI):
+        self.fname = fname
+        self.page = page
+        self.dpi = dpi
+        if fname.lower().endswith(".pdf"):
+            self.is_pdf = True
+            self.imgdata, self.page_count = self._load_pdf_page(fname, page, dpi)
         else:
-            self.fname = None
-            self.imgdata = None
+            self.is_pdf = False
+            self.page_count = None
+            self.imgdata = mpimg.imread(fname)
+
+    @staticmethod
+    def get_pdf_page_count(fname):
+        with fitz.open(fname) as doc:
+            return len(doc)
+
+    @staticmethod
+    def _load_pdf_page(fname, page, dpi):
+        with fitz.open(fname) as doc:
+            page_count = len(doc)
+            if page < 1 or page > page_count:
+                raise ValueError(f"Page {page} is out of range (1-{page_count})")
+            pdf_page = doc[page - 1]
+            scale = dpi / 72.0
+            pixmap = pdf_page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+            image = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(
+                pixmap.height, pixmap.width, pixmap.n
+            )
+            if pixmap.n == 4:
+                image = image[:, :, :3]
+            return image.astype(np.float32) / 255.0, page_count
 
     def plot_image(self, ax):
         if self.imgdata is not None:
-            ax.imshow(self.imgdata)
+            height, width = self.imgdata.shape[:2]
+            ax.imshow(self.imgdata, extent=[0, width, height, 0])
 
 
 class ApplicationState:
@@ -186,6 +226,20 @@ class MainApplication:
         self.hide_magnifier()
         self.plotwdg.fig.canvas.draw_idle()
 
+    def prompt_pdf_page(self, filepath):
+        page_count = ImageFile.get_pdf_page_count(filepath)
+        page, accepted = QtWidgets.QInputDialog.getInt(
+            self.win,
+            "Select PDF page",
+            f"This PDF has {page_count} page(s). Enter the page to digitize (1-{page_count}):",
+            value=1,
+            min=1,
+            max=page_count,
+        )
+        if accepted:
+            return page
+        return None
+
     def refresh_plot_display(self):
         if not self.has_image_loaded():
             self.show_plot_placeholder()
@@ -209,9 +263,12 @@ class MainApplication:
 
     def update_filename_display(self):
         if self.image_data.fname:
-            self.win.filenamelabel.setText(os.path.basename(self.image_data.fname))
+            name = os.path.basename(self.image_data.fname)
+            if self.image_data.is_pdf:
+                name = f"{name} (page {self.image_data.page})"
+            self.win.filenamelabel.setText(name)
         else:
-            self.win.filenamelabel.setText("No image loaded")
+            self.win.filenamelabel.setText("No chart loaded")
 
     def power_on_top(self):
         return self.win.plot_layout_combo.currentIndex() == 0
@@ -631,15 +688,34 @@ class MainApplication:
 
         fname_list = QtWidgets.QFileDialog.getOpenFileName(
             self.win,
-            'Open Image',
+            'Open Image or PDF',
             self.state.workingdir + "/",
-            'Image files (*.png *.jpg *.bmp)',
+            'Images and PDF (*.png *.jpg *.jpeg *.bmp *.pdf);;PDF files (*.pdf);;Image files (*.png *.jpg *.jpeg *.bmp)',
         )
         fname = fname_list[0]
         if fname == '':
             return
 
-        self.image_data = ImageFile(fname)
+        page = 1
+        if fname.lower().endswith(".pdf"):
+            selected_page = self.prompt_pdf_page(fname)
+            if selected_page is None:
+                return
+            page = selected_page
+
+        try:
+            self.image_data = ImageFile(fname, page=page)
+        except ValueError as exc:
+            QtWidgets.QMessageBox.warning(self.win, "Could not open PDF", str(exc))
+            return
+        except Exception as exc:
+            QtWidgets.QMessageBox.warning(
+                self.win,
+                "Could not open file",
+                f"Failed to load the selected file:\n{exc}",
+            )
+            return
+
         self.update_filename_display()
         self.state.mode = "select_axes"
         self.state.axes_ready = False
