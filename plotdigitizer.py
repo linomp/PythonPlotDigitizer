@@ -62,10 +62,8 @@ class ImageFile:
             self.fname = None
             self.imgdata = None
     def plot_image(self,ax):
-        if len(self.imgdata) > 0:
+        if self.imgdata is not None:
             ax.imshow(self.imgdata)
-        else:
-            print("Warning: No image data available.")
     def load_image_data(self,fname):
         self.fname = fname
         self.imgdata = mpimg.imread(fname)
@@ -285,10 +283,7 @@ class MainApplication:
         self.plotwdg.setFocusPolicy(QtCore.Qt.ClickFocus)
         self.plotwdg.setFocus()
 
-#        self.image_data = ImageFile('screenshot_22Jul2020.png')
-        self.image_data = ImageFile('BSS214N-Plot3.png')
-        self.image_data.plot_image(self.plotwdg.ax_main)
-        self.image_data.plot_image(self.plotwdg.ax_inset)
+        self.image_data = ImageFile()
 
         # Initialize application state and data
         self.state = ApplicationState()
