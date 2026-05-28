@@ -145,7 +145,7 @@ class MainApplication:
         self.win.browse_button.pressed.connect(self.browse_image_cb)
         self.win.loadcsv_button.setVisible(False)
 
-        self.win.flow_units_combo.setCurrentIndex(1)
+        self.win.flow_units_combo.setCurrentIndex(0)
         self.win.custom_flow_widget.setVisible(False)
         self.win.plot_layout_combo.setCurrentIndex(0)
 
@@ -153,6 +153,7 @@ class MainApplication:
         self.win.custom_flow_factor_input.textChanged.connect(self.update_custom_flow_example)
 
         self.hide_magnifier()
+        self.update_filename_display()
         self.set_status_message(LOAD_IMAGE_MESSAGE)
 
     def show(self):
@@ -205,6 +206,12 @@ class MainApplication:
 
     def set_status_message(self, message):
         self.win.statuslabel.setText(message)
+
+    def update_filename_display(self):
+        if self.image_data.fname:
+            self.win.filenamelabel.setText(os.path.basename(self.image_data.fname))
+        else:
+            self.win.filenamelabel.setText("No image loaded")
 
     def power_on_top(self):
         return self.win.plot_layout_combo.currentIndex() == 0
@@ -633,6 +640,7 @@ class MainApplication:
             return
 
         self.image_data = ImageFile(fname)
+        self.update_filename_display()
         self.state.mode = "select_axes"
         self.state.axes_ready = False
         self.dataset = MultiPlotDataset("default")
