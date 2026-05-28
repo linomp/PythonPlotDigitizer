@@ -6,7 +6,6 @@ import os
 import csv
 import matplotlib as mpl
 import matplotlib.image as mpimg
-import numpy as np
 
 mpl.use('Qt5Agg')
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg
@@ -32,6 +31,9 @@ AXIS_STEP_MESSAGES = {
     "ytop1": "Step 5/6: Click the start of the top plot y-axis, then enter its value.",
     "ytop2": "Step 6/6: Click the end of the top plot y-axis, then enter its value.",
 }
+
+LOAD_IMAGE_MESSAGE = "Step 1: Load an image using Browse Image."
+PLOT_PLACEHOLDER_MESSAGE = "Load an image to begin\n\nUse Browse Image on the left"
 
 EXPORT_HEADER = ["flow_m^3/h", "head_m", "electrical_power_kW", "power_kW", "speed_RPM"]
 LS_TO_M3H = 3.6
@@ -82,7 +84,6 @@ class ImageFile:
 class ApplicationState:
     def __init__(self):
         self.mode = "select_axes"
-        self.active_dataset = "default"
         self.workingdir = os.getcwd()
         self.hide_browse_warning = False
         self.axes_ready = False
@@ -106,10 +107,7 @@ class MainApplication:
 
         self.image_data = ImageFile()
         self.state = ApplicationState()
-        self.datasets = np.array([MultiPlotDataset("default")])
-        self.state.active_dataset = self.datasets[0].label
-        self.win.dataset_combo.insertItem(0, self.datasets[0].label)
-        self.win.dataset_combo.setCurrentText(self.datasets[0].label)
+        self.dataset = MultiPlotDataset("default")
         self.imgaxes = MultiPlotAxes("axes1")
 
         self.pending_bottom_mpl = None
@@ -118,8 +116,7 @@ class MainApplication:
         self.preview_marker = None
         self.pending_bottom_marker = None
 
-        self.imgaxes.plot_axes(self.plotwdg.ax_main, self.plotwdg.fig.canvas)
-        self.imgaxes.plot_axes(self.plotwdg.ax_inset, self.plotwdg.fig.canvas, markersize=16)
+        self.show_plot_placeholder()
 
         self.label_tb = QtWidgets.QLabel("Axis value", self.win)
         self.label_tb.setSizePolicy(preferred_policy)
@@ -140,33 +137,71 @@ class MainApplication:
         self.textbox.returnPressed.connect(self.textbox_finished_cb)
         self.win.exportdatabutton.pressed.connect(self.export_data_cb)
         self.win.copyclipboardbutton.pressed.connect(self.copy_to_clipboard_cb)
-        self.win.changeaxbutton.pressed.connect(self.change_ax_cb)
-        self.win.deletedatasetbutton.pressed.connect(self.delete_dataset_cb)
-        self.win.newdatasetbutton.pressed.connect(self.new_dataset_cb)
-        self.win.dataset_combo.currentTextChanged.connect(self.select_dataset_cb)
+        self.win.recalibrate_axes_button.pressed.connect(self.recalibrate_axes_cb)
+        self.win.cleardatapoints_button.pressed.connect(self.clear_datapoints_cb)
         self.win.logxcheck.stateChanged.connect(self.logx_change_cb)
         self.win.logycheck.stateChanged.connect(self.logy_bottom_change_cb)
         self.win.logytopcheck.stateChanged.connect(self.logy_top_change_cb)
         self.win.browse_button.pressed.connect(self.browse_image_cb)
-        self.win.cleardata_button.pressed.connect(self.clear_datapoints_cb)
-        self.win.editdata_button.setVisible(False)
-        self.win.editdatasetbutton.setVisible(False)
         self.win.loadcsv_button.setVisible(False)
 
         self.win.flow_units_combo.setCurrentIndex(1)
         self.win.custom_flow_widget.setVisible(False)
         self.win.plot_layout_combo.setCurrentIndex(0)
-        self.update_axis_prompts()
 
-        self.win.plot_layout_combo.currentIndexChanged.connect(self.update_axis_prompts)
         self.win.flow_units_combo.currentTextChanged.connect(self.flow_units_changed_cb)
         self.win.custom_flow_factor_input.textChanged.connect(self.update_custom_flow_example)
 
         self.hide_magnifier()
-        self.set_status_message(AXIS_STEP_MESSAGES["xaxis1"])
+        self.set_status_message(LOAD_IMAGE_MESSAGE)
 
     def show(self):
         self.win.show()
+
+    def has_image_loaded(self):
+        return self.image_data.imgdata is not None
+
+    def show_plot_placeholder(self):
+        ax_main = self.plotwdg.ax_main
+        ax_main.clear()
+        ax_main.set_facecolor("#f0f0f0")
+        ax_main.set_xticks([])
+        ax_main.set_yticks([])
+        ax_main.set_xlim(0, 1)
+        ax_main.set_ylim(0, 1)
+        ax_main.text(
+            0.5,
+            0.5,
+            PLOT_PLACEHOLDER_MESSAGE,
+            ha="center",
+            va="center",
+            fontsize=14,
+            color="#666666",
+            transform=ax_main.transAxes,
+        )
+
+        self.plotwdg.ax_inset.clear()
+        self.plotwdg.ax_inset.axis("off")
+        self.hide_magnifier()
+        self.plotwdg.fig.canvas.draw_idle()
+
+    def refresh_plot_display(self):
+        if not self.has_image_loaded():
+            self.show_plot_placeholder()
+            return
+
+        self.plotwdg.ax_main.clear()
+        self.plotwdg.ax_inset.clear()
+        self.plotwdg.ax_main.set_facecolor("white")
+        self.image_data.plot_image(self.plotwdg.ax_main)
+        self.image_data.plot_image(self.plotwdg.ax_inset)
+        self.plotwdg.ax_main.set_xticks([])
+        self.plotwdg.ax_main.set_yticks([])
+        self.plotwdg.ax_inset.axis("off")
+        self.imgaxes.plot_axes(self.plotwdg.ax_main, self.plotwdg.fig.canvas)
+        self.imgaxes.plot_axes(self.plotwdg.ax_inset, self.plotwdg.fig.canvas, markersize=16)
+        self.replot_active_dataset()
+        self.plotwdg.fig.canvas.draw_idle()
 
     def set_status_message(self, message):
         self.win.statuslabel.setText(message)
@@ -176,29 +211,6 @@ class MainApplication:
 
     def bottom_plot_quantity(self):
         return "head" if self.power_on_top() else "power"
-
-    def top_plot_quantity(self):
-        return "power" if self.power_on_top() else "head"
-
-    def update_axis_prompts(self, _index=None):
-        bottom_quantity = self.bottom_plot_quantity()
-        top_quantity = self.top_plot_quantity()
-        AXIS_VALUE_PROMPTS["ybottom1"] = f"Enter {bottom_quantity} value at bottom axis start:"
-        AXIS_VALUE_PROMPTS["ybottom2"] = f"Enter {bottom_quantity} value at bottom axis end:"
-        AXIS_VALUE_PROMPTS["ytop1"] = f"Enter {top_quantity} value at top axis start:"
-        AXIS_VALUE_PROMPTS["ytop2"] = f"Enter {top_quantity} value at top axis end:"
-        AXIS_STEP_MESSAGES["ybottom1"] = (
-            f"Step 3/6: Click the start of the bottom plot y-axis ({bottom_quantity}), then enter its value."
-        )
-        AXIS_STEP_MESSAGES["ybottom2"] = (
-            f"Step 4/6: Click the end of the bottom plot y-axis ({bottom_quantity}), then enter its value."
-        )
-        AXIS_STEP_MESSAGES["ytop1"] = (
-            f"Step 5/6: Click the start of the top plot y-axis ({top_quantity}), then enter its value."
-        )
-        AXIS_STEP_MESSAGES["ytop2"] = (
-            f"Step 6/6: Click the end of the top plot y-axis ({top_quantity}), then enter its value."
-        )
 
     def flow_units_changed_cb(self, unit):
         self.win.custom_flow_widget.setVisible(unit == "custom")
@@ -239,18 +251,13 @@ class MainApplication:
         return round_one_decimal(y_top), round_one_decimal(y_bottom)
 
     def get_active_dataset(self):
-        for dataset in self.datasets:
-            if dataset.label == self.state.active_dataset:
-                return dataset
-        return None
+        return self.dataset
 
     def replot_active_dataset(self, bottom_size=8, top_size=8):
-        active_dataset = self.get_active_dataset()
-        if active_dataset is not None:
-            active_dataset.plot_markers(self.plotwdg.ax_main, self.plotwdg.fig.canvas,
-                                        bottom_size=bottom_size, top_size=top_size)
-            active_dataset.plot_markers(self.plotwdg.ax_inset, self.plotwdg.fig.canvas,
-                                        bottom_size=16, top_size=16)
+        self.dataset.plot_markers(self.plotwdg.ax_main, self.plotwdg.fig.canvas,
+                                  bottom_size=bottom_size, top_size=top_size)
+        self.dataset.plot_markers(self.plotwdg.ax_inset, self.plotwdg.fig.canvas,
+                                  bottom_size=16, top_size=16)
 
     def parse_axis_value(self, text):
         parts = [part.strip() for part in text.split(',') if part.strip()]
@@ -263,6 +270,8 @@ class MainApplication:
         return float(parts[1])
 
     def click_cb(self, event):
+        if not self.has_image_loaded():
+            return
         if event.xdata is None or event.ydata is None:
             return
         if self.state.mode == "select_axes":
@@ -466,6 +475,10 @@ class MainApplication:
         fig = self.plotwdg.fig
         canvas = fig.canvas
 
+        if not self.has_image_loaded():
+            self.hide_magnifier()
+            return
+
         if self.is_ctrl_held():
             self.show_magnifier_at(event)
         else:
@@ -528,7 +541,21 @@ class MainApplication:
         lines.extend("\t".join(str(value) for value in row) for row in rows)
         return "\n".join(lines)
 
+    def confirm_export_without_speed(self):
+        if self.get_speed_rpm() != "":
+            return True
+        reply = QtWidgets.QMessageBox.question(
+            self.win,
+            "Speed (RPM) not set",
+            "Speed (RPM) is empty. Continue anyway?",
+            QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
+            QtWidgets.QMessageBox.No,
+        )
+        return reply == QtWidgets.QMessageBox.Yes
+
     def export_data_cb(self):
+        if not self.confirm_export_without_speed():
+            return
         outfile = QtWidgets.QFileDialog.getSaveFileName(
             self.win,
             'Save file',
@@ -546,13 +573,18 @@ class MainApplication:
         self.set_status_message(f"Exported {len(rows)} datapoints to CSV.")
 
     def copy_to_clipboard_cb(self):
+        if not self.confirm_export_without_speed():
+            return
         rows = self.get_export_rows()
         QtWidgets.QApplication.clipboard().setText(
             self.format_rows_for_spreadsheet(rows)
         )
         self.set_status_message(f"Copied {len(rows)} datapoints to clipboard.")
 
-    def change_ax_cb(self):
+    def recalibrate_axes_cb(self):
+        if not self.has_image_loaded():
+            self.set_status_message(LOAD_IMAGE_MESSAGE)
+            return
         self.state.mode = "select_axes"
         self.state.axes_ready = False
         self.imgaxes.active_point = "xaxis1"
@@ -562,41 +594,6 @@ class MainApplication:
         self.clear_preview_marker()
         self.clear_pending_bottom_marker()
         self.set_status_message(AXIS_STEP_MESSAGES["xaxis1"])
-
-    def new_dataset_cb(self):
-        label = f"dataset_{len(self.datasets) + 1}"
-        new_dataset = MultiPlotDataset(label)
-        self.datasets = np.append(self.datasets, new_dataset)
-        self.state.active_dataset = label
-        self.win.dataset_combo.insertItem(self.win.dataset_combo.count(), label)
-        self.win.dataset_combo.setCurrentText(label)
-        self.set_status_message(f"Switched to new dataset '{label}'.")
-
-    def delete_dataset_cb(self):
-        if len(self.datasets) == 1:
-            self.datasets[0].points = []
-            self.replot_active_dataset()
-            self.set_status_message("Cleared the current dataset.")
-            return
-
-        dataset_index = -1
-        for index, dataset in enumerate(self.datasets):
-            if dataset.label == self.state.active_dataset:
-                dataset_index = index
-        if dataset_index == -1:
-            return
-
-        combo_index = self.win.dataset_combo.findText(self.state.active_dataset)
-        self.datasets = np.delete(self.datasets, dataset_index)
-        self.state.active_dataset = self.datasets[0].label
-        self.win.dataset_combo.removeItem(combo_index)
-        self.win.dataset_combo.setCurrentText(self.state.active_dataset)
-        self.replot_active_dataset()
-        self.set_status_message(f"Deleted dataset. Active dataset is '{self.state.active_dataset}'.")
-
-    def select_dataset_cb(self, label):
-        self.state.active_dataset = label
-        self.replot_active_dataset()
 
     def logx_change_cb(self, state):
         self.imgaxes.xaxis.logscale = state == 2
@@ -608,7 +605,7 @@ class MainApplication:
         self.imgaxes.ytop.logscale = state == 2
 
     def browse_image_cb(self):
-        if not self.state.hide_browse_warning:
+        if self.has_image_loaded() and not self.state.hide_browse_warning:
             dlg = QtWidgets.QDialog(self.win)
             dlg.btnbox = QtWidgets.QDialogButtonBox(
                 QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel
@@ -617,7 +614,7 @@ class MainApplication:
             dlg.btnbox.rejected.connect(dlg.reject)
             dlg.layout = QtWidgets.QVBoxLayout()
             dlg.layout.addWidget(QtWidgets.QLabel(
-                "Warning: Selecting a new image will erase all datasets.\n\n"
+                "Warning: Selecting a new image will erase all datapoints.\n\n"
                 "This cannot be undone.\n\nContinue?"
             ))
             dlg.layout.addWidget(dlg.btnbox)
@@ -636,35 +633,20 @@ class MainApplication:
             return
 
         self.image_data = ImageFile(fname)
-        self.plotwdg.ax_main.clear()
-        self.plotwdg.ax_inset.clear()
-        self.image_data.plot_image(self.plotwdg.ax_main)
-        self.image_data.plot_image(self.plotwdg.ax_inset)
-        self.plotwdg.ax_main.set_xticks([])
-        self.plotwdg.ax_main.set_yticks([])
-        self.plotwdg.ax_inset.axis('off')
-
         self.state.mode = "select_axes"
         self.state.axes_ready = False
-        self.datasets = np.array([MultiPlotDataset("default")])
-        self.state.active_dataset = self.datasets[0].label
-        self.win.dataset_combo.clear()
-        self.win.dataset_combo.insertItem(0, self.datasets[0].label)
-        self.win.dataset_combo.setCurrentText(self.datasets[0].label)
+        self.dataset = MultiPlotDataset("default")
         self.imgaxes = MultiPlotAxes("axes1")
         self.pending_bottom_mpl = None
         self.locked_mpl_x = None
         self.vertical_guide = None
         self.preview_marker = None
         self.pending_bottom_marker = None
-        self.hide_magnifier()
-        self.imgaxes.plot_axes(self.plotwdg.ax_main, self.plotwdg.fig.canvas)
-        self.imgaxes.plot_axes(self.plotwdg.ax_inset, self.plotwdg.fig.canvas, markersize=16)
+        self.refresh_plot_display()
         self.set_status_message(AXIS_STEP_MESSAGES["xaxis1"])
 
     def clear_datapoints_cb(self):
-        active_dataset = self.get_active_dataset()
-        active_dataset.points = []
+        self.dataset.points = []
         self.pending_bottom_mpl = None
         self.locked_mpl_x = None
         self.clear_vertical_guide()
@@ -672,7 +654,9 @@ class MainApplication:
         self.clear_pending_bottom_marker()
         self.state.mode = "select_datapoint_bottom" if self.state.axes_ready else "select_axes"
         self.replot_active_dataset()
-        if self.state.axes_ready:
+        if not self.has_image_loaded():
+            self.set_status_message(LOAD_IMAGE_MESSAGE)
+        elif self.state.axes_ready:
             self.set_status_message("Cleared datapoints. Click a point on a curve in the bottom plot.")
         else:
             self.set_status_message(AXIS_STEP_MESSAGES[self.imgaxes.active_point])

@@ -11,7 +11,7 @@
    </rect>
   </property>
   <property name="windowTitle">
-   <string>Multi Plot Digitizer</string>
+   <string>Pump Curve Digitizer (Multiplot)</string>
   </property>
   <widget class="QWidget" name="centralwidget">
    <layout class="QGridLayout" name="gridLayout_2">
@@ -19,32 +19,21 @@
      <layout class="QHBoxLayout" name="horizontalLayout">
       <item>
        <layout class="QVBoxLayout" name="verticalLayout_2">
-        <item>
-         <widget class="QLabel" name="statuslabel">
-          <property name="wordWrap">
-           <bool>true</bool>
-          </property>
-          <property name="text">
-           <string>Load an image, then calibrate the shared axes.</string>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <spacer name="verticalSpacer_3">
-          <property name="orientation">
-           <enum>Qt::Vertical</enum>
-          </property>
-          <property name="sizeType">
-           <enum>QSizePolicy::Preferred</enum>
-          </property>
-          <property name="sizeHint" stdset="0">
-           <size>
-            <width>20</width>
-            <height>30</height>
-           </size>
-          </property>
-         </spacer>
-        </item>
+        <property name="spacing">
+         <number>12</number>
+        </property>
+        <property name="leftMargin">
+         <number>10</number>
+        </property>
+        <property name="topMargin">
+         <number>10</number>
+        </property>
+        <property name="rightMargin">
+         <number>10</number>
+        </property>
+        <property name="bottomMargin">
+         <number>10</number>
+        </property>
         <item>
          <widget class="QLabel" name="filenamelabel">
           <property name="maximumSize">
@@ -60,6 +49,9 @@
         </item>
         <item>
          <layout class="QHBoxLayout" name="horizontalLayout_3">
+          <property name="spacing">
+           <number>8</number>
+          </property>
           <item>
            <widget class="QPushButton" name="loadcsv_button">
             <property name="text">
@@ -77,32 +69,53 @@
          </layout>
         </item>
         <item>
-         <widget class="QPushButton" name="changeaxbutton">
-          <property name="text">
-           <string>Change Axes</string>
+         <layout class="QHBoxLayout" name="recalibrate_clear_layout">
+          <property name="spacing">
+           <number>8</number>
           </property>
-         </widget>
+          <item>
+           <widget class="QPushButton" name="recalibrate_axes_button">
+            <property name="text">
+             <string>Recalibrate axes</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="cleardatapoints_button">
+            <property name="text">
+             <string>Clear datapoints</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
         </item>
         <item>
-         <widget class="QCheckBox" name="logxcheck">
-          <property name="text">
-           <string>Logscale X</string>
+         <layout class="QHBoxLayout" name="logscale_layout">
+          <property name="spacing">
+           <number>10</number>
           </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QCheckBox" name="logycheck">
-          <property name="text">
-           <string>Logscale Y (bottom plot)</string>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QCheckBox" name="logytopcheck">
-          <property name="text">
-           <string>Logscale Y (top plot)</string>
-          </property>
-         </widget>
+          <item>
+           <widget class="QCheckBox" name="logxcheck">
+            <property name="text">
+             <string>Logscale X</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QCheckBox" name="logycheck">
+            <property name="text">
+             <string>Log Y bottom</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QCheckBox" name="logytopcheck">
+            <property name="text">
+             <string>Log Y top</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
         </item>
         <item>
          <widget class="QGroupBox" name="plotlayout_group">
@@ -110,16 +123,31 @@
            <string>Plot layout</string>
           </property>
           <layout class="QVBoxLayout" name="plotlayout_layout">
+           <property name="spacing">
+            <number>8</number>
+           </property>
+           <property name="leftMargin">
+            <number>8</number>
+           </property>
+           <property name="topMargin">
+            <number>8</number>
+           </property>
+           <property name="rightMargin">
+            <number>8</number>
+           </property>
+           <property name="bottomMargin">
+            <number>8</number>
+           </property>
            <item>
             <widget class="QComboBox" name="plot_layout_combo">
              <item>
               <property name="text">
-               <string>TOP: power / BOTTOM: head / head plot - bottom</string>
+               <string>TOP: Power | BOTTOM: Head</string>
               </property>
              </item>
              <item>
               <property name="text">
-               <string>TOP: head / BOTTOM: power / head plot - top</string>
+               <string>TOP: Head | BOTTOM: Power</string>
               </property>
              </item>
             </widget>
@@ -128,7 +156,98 @@
          </widget>
         </item>
         <item>
+         <widget class="QGroupBox" name="flow_units_group">
+          <property name="title">
+           <string>Flow units</string>
+          </property>
+          <layout class="QVBoxLayout" name="flow_units_layout">
+           <property name="spacing">
+            <number>8</number>
+           </property>
+           <property name="leftMargin">
+            <number>8</number>
+           </property>
+           <property name="topMargin">
+            <number>8</number>
+           </property>
+           <property name="rightMargin">
+            <number>8</number>
+           </property>
+           <property name="bottomMargin">
+            <number>8</number>
+           </property>
+           <item>
+            <widget class="QComboBox" name="flow_units_combo">
+             <item>
+              <property name="text">
+               <string>m^3/h</string>
+              </property>
+             </item>
+             <item>
+              <property name="text">
+               <string>l/s</string>
+              </property>
+             </item>
+             <item>
+              <property name="text">
+               <string>custom</string>
+              </property>
+             </item>
+            </widget>
+           </item>
+           <item>
+            <widget class="QWidget" name="custom_flow_widget" native="true">
+             <layout class="QVBoxLayout" name="custom_flow_layout">
+              <property name="spacing">
+               <number>8</number>
+              </property>
+              <property name="leftMargin">
+               <number>0</number>
+              </property>
+              <property name="topMargin">
+               <number>0</number>
+              </property>
+              <property name="rightMargin">
+               <number>0</number>
+              </property>
+              <property name="bottomMargin">
+               <number>0</number>
+              </property>
+              <item>
+               <widget class="QLabel" name="custom_flow_factor_label">
+                <property name="text">
+                 <string>Specify conversion factor for m^3/h:</string>
+                </property>
+                <property name="wordWrap">
+                 <bool>true</bool>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLineEdit" name="custom_flow_factor_input">
+                <property name="placeholderText">
+                 <string>e.g. 3.6</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLabel" name="flow_conversion_example">
+                <property name="text">
+                 <string>1 custom unit = ? m^3/h</string>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </widget>
+           </item>
+          </layout>
+         </widget>
+        </item>
+        <item>
          <layout class="QHBoxLayout" name="speed_layout">
+          <property name="spacing">
+           <number>8</number>
+          </property>
           <item>
            <widget class="QLabel" name="speed_label">
             <property name="text">
@@ -142,67 +261,26 @@
          </layout>
         </item>
         <item>
-         <widget class="QLabel" name="flow_units_label">
-          <property name="text">
-           <string>Flow units:</string>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QComboBox" name="flow_units_combo">
-          <item>
-           <property name="text">
-            <string>l/s</string>
-           </property>
-          </item>
-          <item>
-           <property name="text">
-            <string>m^3/h</string>
-           </property>
-          </item>
-          <item>
-           <property name="text">
-            <string>custom</string>
-           </property>
-          </item>
-         </widget>
-        </item>
-        <item>
-         <widget class="QWidget" name="custom_flow_widget" native="true">
-          <layout class="QVBoxLayout" name="custom_flow_layout">
-           <item>
-            <widget class="QLabel" name="custom_flow_factor_label">
-             <property name="text">
-              <string>Specify conversion factor for m^3/h:</string>
-             </property>
-             <property name="wordWrap">
-              <bool>true</bool>
-             </property>
-            </widget>
-           </item>
-           <item>
-            <widget class="QLineEdit" name="custom_flow_factor_input">
-             <property name="placeholderText">
-              <string>e.g. 3.6</string>
-             </property>
-            </widget>
-           </item>
-           <item>
-            <widget class="QLabel" name="flow_conversion_example">
-             <property name="text">
-              <string>1 custom unit = ? m^3/h</string>
-             </property>
-            </widget>
-           </item>
-          </layout>
-         </widget>
-        </item>
-        <item>
          <widget class="QGroupBox" name="power_type_group">
           <property name="title">
            <string>Power</string>
           </property>
           <layout class="QVBoxLayout" name="power_type_layout">
+           <property name="spacing">
+            <number>8</number>
+           </property>
+           <property name="leftMargin">
+            <number>8</number>
+           </property>
+           <property name="topMargin">
+            <number>8</number>
+           </property>
+           <property name="rightMargin">
+            <number>8</number>
+           </property>
+           <property name="bottomMargin">
+            <number>8</number>
+           </property>
            <item>
             <widget class="QRadioButton" name="power_mechanical_p2">
              <property name="text">
@@ -224,66 +302,9 @@
          </widget>
         </item>
         <item>
-         <spacer name="verticalSpacer_2">
-          <property name="orientation">
-           <enum>Qt::Vertical</enum>
-          </property>
-          <property name="sizeType">
-           <enum>QSizePolicy::Preferred</enum>
-          </property>
-          <property name="sizeHint" stdset="0">
-           <size>
-            <width>20</width>
-            <height>30</height>
-           </size>
-          </property>
-         </spacer>
-        </item>
-        <item>
-         <widget class="QLabel" name="label_2">
-          <property name="maximumSize">
-           <size>
-            <width>16777215</width>
-            <height>30</height>
-           </size>
-          </property>
-          <property name="text">
-           <string>Dataset</string>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QComboBox" name="dataset_combo"/>
-        </item>
-        <item>
-         <layout class="QHBoxLayout" name="horizontalLayout_2">
-          <item>
-           <widget class="QPushButton" name="deletedatasetbutton">
-            <property name="text">
-             <string>Delete Dataset</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="editdatasetbutton">
-            <property name="text">
-             <string>Edit Dataset Settings</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="newdatasetbutton">
-            <property name="text">
-             <string>New Dataset</string>
-            </property>
-           </widget>
-          </item>
-         </layout>
-        </item>
-        <item>
          <widget class="QPushButton" name="exportdatabutton">
           <property name="text">
-           <string>Export Current Dataset</string>
+           <string>Export to SAM4-compliant CSV</string>
           </property>
          </widget>
         </item>
@@ -291,6 +312,32 @@
          <widget class="QPushButton" name="copyclipboardbutton">
           <property name="text">
            <string>Add to Clipboard</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="status_top_spacer">
+          <property name="orientation">
+           <enum>Qt::Vertical</enum>
+          </property>
+          <property name="sizeType">
+           <enum>QSizePolicy::Fixed</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>20</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+        <item>
+         <widget class="QLabel" name="statuslabel">
+          <property name="wordWrap">
+           <bool>true</bool>
+          </property>
+          <property name="text">
+           <string>Step 1: Load an image using Browse Image.</string>
           </property>
          </widget>
         </item>
@@ -306,24 +353,6 @@
            </size>
           </property>
          </spacer>
-        </item>
-        <item>
-         <layout class="QGridLayout" name="gridLayout">
-          <item row="0" column="0">
-           <widget class="QPushButton" name="cleardata_button">
-            <property name="text">
-             <string>Clear All Datapoints</string>
-            </property>
-           </widget>
-          </item>
-          <item row="0" column="1">
-           <widget class="QPushButton" name="editdata_button">
-            <property name="text">
-             <string>Edit Datapoints</string>
-            </property>
-           </widget>
-          </item>
-         </layout>
         </item>
        </layout>
       </item>
