@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>800</width>
-    <height>600</height>
+    <width>980</width>
+    <height>900</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -102,6 +102,125 @@
           <property name="text">
            <string>Logscale Y (top plot)</string>
           </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QGroupBox" name="plotlayout_group">
+          <property name="title">
+           <string>Plot layout</string>
+          </property>
+          <layout class="QVBoxLayout" name="plotlayout_layout">
+           <item>
+            <widget class="QComboBox" name="plot_layout_combo">
+             <item>
+              <property name="text">
+               <string>TOP: power / BOTTOM: head / head plot - bottom</string>
+              </property>
+             </item>
+             <item>
+              <property name="text">
+               <string>TOP: head / BOTTOM: power / head plot - top</string>
+              </property>
+             </item>
+            </widget>
+           </item>
+          </layout>
+         </widget>
+        </item>
+        <item>
+         <layout class="QHBoxLayout" name="speed_layout">
+          <item>
+           <widget class="QLabel" name="speed_label">
+            <property name="text">
+             <string>Speed (RPM):</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLineEdit" name="speed_rpm_input"/>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <widget class="QLabel" name="flow_units_label">
+          <property name="text">
+           <string>Flow units:</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QComboBox" name="flow_units_combo">
+          <item>
+           <property name="text">
+            <string>l/s</string>
+           </property>
+          </item>
+          <item>
+           <property name="text">
+            <string>m^3/h</string>
+           </property>
+          </item>
+          <item>
+           <property name="text">
+            <string>custom</string>
+           </property>
+          </item>
+         </widget>
+        </item>
+        <item>
+         <widget class="QWidget" name="custom_flow_widget" native="true">
+          <layout class="QVBoxLayout" name="custom_flow_layout">
+           <item>
+            <widget class="QLabel" name="custom_flow_factor_label">
+             <property name="text">
+              <string>Specify conversion factor for m^3/h:</string>
+             </property>
+             <property name="wordWrap">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLineEdit" name="custom_flow_factor_input">
+             <property name="placeholderText">
+              <string>e.g. 3.6</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLabel" name="flow_conversion_example">
+             <property name="text">
+              <string>1 custom unit = ? m^3/h</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </widget>
+        </item>
+        <item>
+         <widget class="QGroupBox" name="power_type_group">
+          <property name="title">
+           <string>Power</string>
+          </property>
+          <layout class="QVBoxLayout" name="power_type_layout">
+           <item>
+            <widget class="QRadioButton" name="power_mechanical_p2">
+             <property name="text">
+              <string>Mechanical (P2)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QRadioButton" name="power_electrical_p1">
+             <property name="text">
+              <string>Electrical (P1)</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
          </widget>
         </item>
         <item>

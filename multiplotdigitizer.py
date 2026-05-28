@@ -33,7 +33,16 @@ AXIS_STEP_MESSAGES = {
     "ytop2": "Step 6/6: Click the end of the top plot y-axis, then enter its value.",
 }
 
-EXPORT_HEADER = ["flow", "y-axis bottom plot", "y-axis top plot"]
+EXPORT_HEADER = ["flow_m^3/h", "head_m", "electrical_power_kW", "power_kW", "speed_RPM"]
+LS_TO_M3H = 3.6
+
+
+def round_one_decimal(value):
+    return round(float(value), 1)
+
+
+def format_one_decimal(value):
+    return f"{round_one_decimal(value):.1f}"
 
 
 class MplCanvas(FigureCanvasQTAgg):
@@ -144,6 +153,15 @@ class MainApplication:
         self.win.editdatasetbutton.setVisible(False)
         self.win.loadcsv_button.setVisible(False)
 
+        self.win.flow_units_combo.setCurrentIndex(1)
+        self.win.custom_flow_widget.setVisible(False)
+        self.win.plot_layout_combo.setCurrentIndex(0)
+        self.update_axis_prompts()
+
+        self.win.plot_layout_combo.currentIndexChanged.connect(self.update_axis_prompts)
+        self.win.flow_units_combo.currentTextChanged.connect(self.flow_units_changed_cb)
+        self.win.custom_flow_factor_input.textChanged.connect(self.update_custom_flow_example)
+
         self.hide_magnifier()
         self.set_status_message(AXIS_STEP_MESSAGES["xaxis1"])
 
@@ -152,6 +170,73 @@ class MainApplication:
 
     def set_status_message(self, message):
         self.win.statuslabel.setText(message)
+
+    def power_on_top(self):
+        return self.win.plot_layout_combo.currentIndex() == 0
+
+    def bottom_plot_quantity(self):
+        return "head" if self.power_on_top() else "power"
+
+    def top_plot_quantity(self):
+        return "power" if self.power_on_top() else "head"
+
+    def update_axis_prompts(self, _index=None):
+        bottom_quantity = self.bottom_plot_quantity()
+        top_quantity = self.top_plot_quantity()
+        AXIS_VALUE_PROMPTS["ybottom1"] = f"Enter {bottom_quantity} value at bottom axis start:"
+        AXIS_VALUE_PROMPTS["ybottom2"] = f"Enter {bottom_quantity} value at bottom axis end:"
+        AXIS_VALUE_PROMPTS["ytop1"] = f"Enter {top_quantity} value at top axis start:"
+        AXIS_VALUE_PROMPTS["ytop2"] = f"Enter {top_quantity} value at top axis end:"
+        AXIS_STEP_MESSAGES["ybottom1"] = (
+            f"Step 3/6: Click the start of the bottom plot y-axis ({bottom_quantity}), then enter its value."
+        )
+        AXIS_STEP_MESSAGES["ybottom2"] = (
+            f"Step 4/6: Click the end of the bottom plot y-axis ({bottom_quantity}), then enter its value."
+        )
+        AXIS_STEP_MESSAGES["ytop1"] = (
+            f"Step 5/6: Click the start of the top plot y-axis ({top_quantity}), then enter its value."
+        )
+        AXIS_STEP_MESSAGES["ytop2"] = (
+            f"Step 6/6: Click the end of the top plot y-axis ({top_quantity}), then enter its value."
+        )
+
+    def flow_units_changed_cb(self, unit):
+        self.win.custom_flow_widget.setVisible(unit == "custom")
+        self.update_custom_flow_example()
+
+    def update_custom_flow_example(self):
+        try:
+            factor = float(self.win.custom_flow_factor_input.text())
+            self.win.flow_conversion_example.setText(
+                f"1 custom unit = {format_one_decimal(factor)} m^3/h"
+            )
+        except ValueError:
+            self.win.flow_conversion_example.setText("1 custom unit = ? m^3/h")
+
+    def get_flow_conversion_factor(self):
+        unit = self.win.flow_units_combo.currentText()
+        if unit == "l/s":
+            return LS_TO_M3H
+        if unit == "custom":
+            try:
+                return float(self.win.custom_flow_factor_input.text())
+            except ValueError:
+                return 1.0
+        return 1.0
+
+    def get_speed_rpm(self):
+        text = self.win.speed_rpm_input.text().strip()
+        if text == "":
+            return ""
+        try:
+            return format_one_decimal(float(text))
+        except ValueError:
+            return ""
+
+    def split_head_and_power(self, y_bottom, y_top):
+        if self.bottom_plot_quantity() == "head":
+            return round_one_decimal(y_bottom), round_one_decimal(y_top)
+        return round_one_decimal(y_top), round_one_decimal(y_bottom)
 
     def get_active_dataset(self):
         for dataset in self.datasets:
@@ -266,9 +351,9 @@ class MainApplication:
     def select_datapoint_top(self, event):
         if event.button == 1:
             mpl_top = Coordinate(self.locked_mpl_x, event.ydata)
-            flow = self.imgaxes.mpl_x_to_flow(self.locked_mpl_x)
-            y_bottom = self.imgaxes.mpl_y_to_bottom(self.pending_bottom_mpl.y)
-            y_top = self.imgaxes.mpl_y_to_top(event.ydata)
+            flow = round_one_decimal(self.imgaxes.mpl_x_to_flow(self.locked_mpl_x))
+            y_bottom = round_one_decimal(self.imgaxes.mpl_y_to_bottom(self.pending_bottom_mpl.y))
+            y_top = round_one_decimal(self.imgaxes.mpl_y_to_top(event.ydata))
             point = MultiPlotPoint(
                 flow,
                 y_bottom,
@@ -415,13 +500,28 @@ class MainApplication:
             self.preview_marker.set_data([self.locked_mpl_x], [current_y])
             self.plotwdg.fig.canvas.draw_idle()
 
+    def build_export_row(self, point):
+        flow_m3h = round_one_decimal(point.flow * self.get_flow_conversion_factor())
+        head_m, power_kw = self.split_head_and_power(point.y_bottom, point.y_top)
+        speed_rpm = self.get_speed_rpm()
+        electrical_power = ""
+        mechanical_power = ""
+        if self.win.power_electrical_p1.isChecked():
+            electrical_power = format_one_decimal(power_kw)
+        else:
+            mechanical_power = format_one_decimal(power_kw)
+        return [
+            format_one_decimal(flow_m3h),
+            format_one_decimal(head_m),
+            electrical_power,
+            mechanical_power,
+            speed_rpm,
+        ]
+
     def get_export_rows(self):
         active_dataset = self.get_active_dataset()
         active_dataset.sort_by_flow()
-        return [
-            [point.flow, point.y_bottom, point.y_top]
-            for point in active_dataset.points
-        ]
+        return [self.build_export_row(point) for point in active_dataset.points]
 
     def format_rows_for_spreadsheet(self, rows):
         lines = ["\t".join(EXPORT_HEADER)]
