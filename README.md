@@ -30,12 +30,12 @@ From the project root:
 python multiplotdigitizer.py
 ```
 
-Supported image formats: PNG, JPG, BMP.
+Supported formats: PNG, JPG, and PDF. For PDFs you choose which page to digitize when opening the file.
 
 
 ## Quick workflow
 
-1. **Browse Image** — load a pump curve chart.
+1. **Browse Image** — load a pump curve chart. Optionally set **Rotation (°)** and click **Apply** if the chart needs straightening (this resets calibration and datapoints).
 2. **Calibrate axes** (6 steps) — the status bar guides you through:
    - Shared x-axis start and end (flow)
    - Bottom plot y-axis start and end
@@ -55,7 +55,7 @@ Supported image formats: PNG, JPG, BMP.
 | **Power** | Mechanical (P2) or Electrical (P1) — determines which power column is filled on export. |
 | **Log scale** | Optional log scaling for x, bottom y, and top y axes. |
 
-Use **Recalibrate axes** to redo axis calibration without reloading the image. **Clear datapoints** removes all digitized points.
+Use **Recalibrate axes** to redo axis calibration without reloading the image. **Clear datapoints** removes all digitized points. **Rotation** lets you straighten a skewed scan; applying a new angle clears all datapoints and axis calibration.
 
 
 ## Export columns

@@ -4,8 +4,11 @@ from PyQt5 import uic
 import sys
 import os
 import csv
+import numpy as np
 import matplotlib as mpl
 import matplotlib.image as mpimg
+import fitz
+from scipy.ndimage import rotate as ndimage_rotate
 
 mpl.use('Qt5Agg')
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg
@@ -32,8 +35,10 @@ AXIS_STEP_MESSAGES = {
     "ytop2": "Step 6/6: Click the end of the top plot y-axis, then enter its value.",
 }
 
-LOAD_IMAGE_MESSAGE = "Step 1: Load an image using Browse Image."
-PLOT_PLACEHOLDER_MESSAGE = "Load an image to begin\n\nUse Browse Image on the left"
+LOAD_IMAGE_MESSAGE = "Step 1: Load a chart using Browse Image."
+PLOT_PLACEHOLDER_MESSAGE = "Load a chart to begin\n\nUse Browse Image on the left"
+
+PDF_RENDER_DPI = 150
 
 EXPORT_HEADER = ["flow_m^3/h", "head_m", "electrical_power_kW", "power_kW", "speed_RPM"]
 LS_TO_M3H = 3.6
@@ -47,13 +52,24 @@ def format_one_decimal(value):
     return f"{round_one_decimal(value):.1f}"
 
 
+class _CentralResizeFilter(QtCore.QObject):
+    def __init__(self, callback):
+        super().__init__()
+        self.callback = callback
+
+    def eventFilter(self, obj, event):
+        if event.type() == QtCore.QEvent.Resize:
+            self.callback()
+        return False
+
+
 class MplCanvas(FigureCanvasQTAgg):
     def __init__(self, parent=None, width=5, height=4, dpi=100):
         from matplotlib.figure import Figure
         self.fig = Figure(figsize=(width, height), dpi=dpi)
         self.fig.set_frameon(False)
 
-        self.ax_main = self.fig.add_axes([0.1, 0.1, 0.85, 0.85])
+        self.ax_main = self.fig.add_axes([0.01, 0.01, 0.98, 0.98])
         self.ax_main.set_frame_on(True)
         self.ax_main.set_xticks([])
         self.ax_main.set_yticks([])
@@ -68,17 +84,74 @@ class MplCanvas(FigureCanvasQTAgg):
 
 
 class ImageFile:
-    def __init__(self, fname=None):
+    def __init__(self, fname=None, page=1, dpi=PDF_RENDER_DPI):
+        self.fname = None
+        self.imgdata = None
+        self.raw_imgdata = None
+        self.rotation_degrees = 0.0
+        self.page = 1
+        self.page_count = None
+        self.is_pdf = False
+        self.dpi = dpi
         if fname:
-            self.fname = fname
-            self.imgdata = mpimg.imread(fname)
+            self.load(fname, page=page, dpi=dpi)
+
+    def load(self, fname, page=1, dpi=PDF_RENDER_DPI):
+        self.fname = fname
+        self.page = page
+        self.dpi = dpi
+        self.rotation_degrees = 0.0
+        if fname.lower().endswith(".pdf"):
+            self.is_pdf = True
+            loaded_image, self.page_count = self._load_pdf_page(fname, page, dpi)
         else:
-            self.fname = None
-            self.imgdata = None
+            self.is_pdf = False
+            self.page_count = None
+            loaded_image = mpimg.imread(fname)
+        self.raw_imgdata = loaded_image.astype(np.float32)
+        self.imgdata = self.raw_imgdata.copy()
+
+    def set_rotation(self, degrees):
+        self.rotation_degrees = degrees
+        if self.raw_imgdata is None:
+            return
+        if degrees == 0:
+            self.imgdata = self.raw_imgdata.copy()
+            return
+        self.imgdata = ndimage_rotate(
+            self.raw_imgdata,
+            -degrees,
+            reshape=True,
+            order=1,
+            mode="constant",
+            cval=1.0,
+        ).astype(np.float32)
+
+    @staticmethod
+    def get_pdf_page_count(fname):
+        with fitz.open(fname) as doc:
+            return len(doc)
+
+    @staticmethod
+    def _load_pdf_page(fname, page, dpi):
+        with fitz.open(fname) as doc:
+            page_count = len(doc)
+            if page < 1 or page > page_count:
+                raise ValueError(f"Page {page} is out of range (1-{page_count})")
+            pdf_page = doc[page - 1]
+            scale = dpi / 72.0
+            pixmap = pdf_page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+            image = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(
+                pixmap.height, pixmap.width, pixmap.n
+            )
+            if pixmap.n == 4:
+                image = image[:, :, :3]
+            return image.astype(np.float32) / 255.0, page_count
 
     def plot_image(self, ax):
         if self.imgdata is not None:
-            ax.imshow(self.imgdata)
+            height, width = self.imgdata.shape[:2]
+            ax.imshow(self.imgdata, extent=[0, width, height, 0])
 
 
 class ApplicationState:
@@ -95,9 +168,18 @@ class MainApplication:
         self.win = uic.loadUi("multiplotmainwindow.ui")
 
         QExpanding = QtWidgets.QSizePolicy.Policy.Expanding
-        expand_policy = QtWidgets.QSizePolicy(QExpanding, QExpanding)
         QPreferred = QtWidgets.QSizePolicy.Policy.Preferred
-        preferred_policy = QtWidgets.QSizePolicy(QPreferred, QPreferred)
+        expand_policy = QtWidgets.QSizePolicy(QExpanding, QExpanding)
+        preferred_policy = QtWidgets.QSizePolicy(QPreferred, QExpanding)
+
+        self.win.horizontalLayout.setContentsMargins(4, 4, 4, 4)
+        self.win.horizontalLayout.setSpacing(8)
+        self.win.horizontalLayout.setStretch(0, 0)
+        self.win.horizontalLayout.setStretch(1, 1)
+        self.win.control_panel.setSizePolicy(preferred_policy)
+        self._resize_filter = _CentralResizeFilter(self._update_control_panel_max_width)
+        self.win.centralwidget.installEventFilter(self._resize_filter)
+        self._update_control_panel_max_width()
 
         self.plotwdg = MplCanvas()
         self.win.plotspace.addWidget(self.plotwdg)
@@ -143,7 +225,11 @@ class MainApplication:
         self.win.logycheck.stateChanged.connect(self.logy_bottom_change_cb)
         self.win.logytopcheck.stateChanged.connect(self.logy_top_change_cb)
         self.win.browse_button.pressed.connect(self.browse_image_cb)
+        self.win.rotation_apply_button.pressed.connect(self.apply_rotation_cb)
+        self.win.rotation_degrees_input.returnPressed.connect(self.apply_rotation_cb)
         self.win.loadcsv_button.setVisible(False)
+
+        self.set_rotation_controls_enabled(False)
 
         self.win.flow_units_combo.setCurrentIndex(0)
         self.win.custom_flow_widget.setVisible(False)
@@ -157,10 +243,80 @@ class MainApplication:
         self.set_status_message(LOAD_IMAGE_MESSAGE)
 
     def show(self):
+        self._update_control_panel_max_width()
         self.win.show()
+
+    def _update_control_panel_max_width(self):
+        width = self.win.centralwidget.width()
+        if width <= 0:
+            width = self.win.width()
+        self.win.control_panel.setMaximumWidth(int(width * 0.30))
 
     def has_image_loaded(self):
         return self.image_data.imgdata is not None
+
+    def set_rotation_controls_enabled(self, enabled):
+        self.win.rotation_degrees_input.setEnabled(enabled)
+        self.win.rotation_apply_button.setEnabled(enabled)
+
+    def reset_digitization_state(self):
+        self.state.mode = "select_axes"
+        self.state.axes_ready = False
+        self.dataset = MultiPlotDataset("default")
+        self.imgaxes = MultiPlotAxes("axes1")
+        self.pending_bottom_mpl = None
+        self.locked_mpl_x = None
+        self.clear_vertical_guide()
+        self.clear_preview_marker()
+        self.clear_pending_bottom_marker()
+        self.vertical_guide = None
+        self.preview_marker = None
+        self.pending_bottom_marker = None
+
+    def confirm_rotation(self):
+        reply = QtWidgets.QMessageBox.question(
+            self.win,
+            "Rotate chart",
+            "Rotating the chart will erase all datapoints and reset axis calibration.\n\n"
+            "This cannot be undone.\n\nContinue?",
+            QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
+            QtWidgets.QMessageBox.No,
+        )
+        return reply == QtWidgets.QMessageBox.Yes
+
+    def apply_rotation_cb(self):
+        if not self.has_image_loaded():
+            self.set_status_message(LOAD_IMAGE_MESSAGE)
+            return
+        text = self.win.rotation_degrees_input.text().strip()
+        if text == "":
+            QtWidgets.QMessageBox.warning(
+                self.win,
+                "Invalid rotation",
+                "Enter a number of degrees.",
+            )
+            return
+        try:
+            degrees = float(text)
+        except ValueError:
+            QtWidgets.QMessageBox.warning(
+                self.win,
+                "Invalid rotation",
+                "Enter a number of degrees.",
+            )
+            return
+        if degrees == self.image_data.rotation_degrees:
+            return
+        if not self.confirm_rotation():
+            self.win.rotation_degrees_input.setText(
+                format_one_decimal(self.image_data.rotation_degrees)
+            )
+            return
+        self.image_data.set_rotation(degrees)
+        self.win.rotation_degrees_input.setText(format_one_decimal(degrees))
+        self.reset_digitization_state()
+        self.refresh_plot_display()
+        self.set_status_message(AXIS_STEP_MESSAGES["xaxis1"])
 
     def show_plot_placeholder(self):
         ax_main = self.plotwdg.ax_main
@@ -186,6 +342,20 @@ class MainApplication:
         self.hide_magnifier()
         self.plotwdg.fig.canvas.draw_idle()
 
+    def prompt_pdf_page(self, filepath):
+        page_count = ImageFile.get_pdf_page_count(filepath)
+        page, accepted = QtWidgets.QInputDialog.getInt(
+            self.win,
+            "Select PDF page",
+            f"This PDF has {page_count} page(s). Enter the page to digitize (1-{page_count}):",
+            value=1,
+            min=1,
+            max=page_count,
+        )
+        if accepted:
+            return page
+        return None
+
     def refresh_plot_display(self):
         if not self.has_image_loaded():
             self.show_plot_placeholder()
@@ -209,9 +379,12 @@ class MainApplication:
 
     def update_filename_display(self):
         if self.image_data.fname:
-            self.win.filenamelabel.setText(os.path.basename(self.image_data.fname))
+            name = os.path.basename(self.image_data.fname)
+            if self.image_data.is_pdf:
+                name = f"{name} (page {self.image_data.page})"
+            self.win.filenamelabel.setText(name)
         else:
-            self.win.filenamelabel.setText("No image loaded")
+            self.win.filenamelabel.setText("No chart loaded")
 
     def power_on_top(self):
         return self.win.plot_layout_combo.currentIndex() == 0
@@ -631,25 +804,38 @@ class MainApplication:
 
         fname_list = QtWidgets.QFileDialog.getOpenFileName(
             self.win,
-            'Open Image',
+            'Open Image or PDF',
             self.state.workingdir + "/",
-            'Image files (*.png *.jpg *.bmp)',
+            'Images and PDF (*.png *.jpg *.jpeg *.bmp *.pdf);;PDF files (*.pdf);;Image files (*.png *.jpg *.jpeg *.bmp)',
         )
         fname = fname_list[0]
         if fname == '':
             return
 
-        self.image_data = ImageFile(fname)
+        page = 1
+        if fname.lower().endswith(".pdf"):
+            selected_page = self.prompt_pdf_page(fname)
+            if selected_page is None:
+                return
+            page = selected_page
+
+        try:
+            self.image_data = ImageFile(fname, page=page)
+        except ValueError as exc:
+            QtWidgets.QMessageBox.warning(self.win, "Could not open PDF", str(exc))
+            return
+        except Exception as exc:
+            QtWidgets.QMessageBox.warning(
+                self.win,
+                "Could not open file",
+                f"Failed to load the selected file:\n{exc}",
+            )
+            return
+
         self.update_filename_display()
-        self.state.mode = "select_axes"
-        self.state.axes_ready = False
-        self.dataset = MultiPlotDataset("default")
-        self.imgaxes = MultiPlotAxes("axes1")
-        self.pending_bottom_mpl = None
-        self.locked_mpl_x = None
-        self.vertical_guide = None
-        self.preview_marker = None
-        self.pending_bottom_marker = None
+        self.win.rotation_degrees_input.setText("0")
+        self.set_rotation_controls_enabled(True)
+        self.reset_digitization_state()
         self.refresh_plot_display()
         self.set_status_message(AXIS_STEP_MESSAGES["xaxis1"])
 
