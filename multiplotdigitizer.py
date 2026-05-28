@@ -52,13 +52,24 @@ def format_one_decimal(value):
     return f"{round_one_decimal(value):.1f}"
 
 
+class _CentralResizeFilter(QtCore.QObject):
+    def __init__(self, callback):
+        super().__init__()
+        self.callback = callback
+
+    def eventFilter(self, obj, event):
+        if event.type() == QtCore.QEvent.Resize:
+            self.callback()
+        return False
+
+
 class MplCanvas(FigureCanvasQTAgg):
     def __init__(self, parent=None, width=5, height=4, dpi=100):
         from matplotlib.figure import Figure
         self.fig = Figure(figsize=(width, height), dpi=dpi)
         self.fig.set_frameon(False)
 
-        self.ax_main = self.fig.add_axes([0.1, 0.1, 0.85, 0.85])
+        self.ax_main = self.fig.add_axes([0.01, 0.01, 0.98, 0.98])
         self.ax_main.set_frame_on(True)
         self.ax_main.set_xticks([])
         self.ax_main.set_yticks([])
@@ -157,9 +168,18 @@ class MainApplication:
         self.win = uic.loadUi("multiplotmainwindow.ui")
 
         QExpanding = QtWidgets.QSizePolicy.Policy.Expanding
-        expand_policy = QtWidgets.QSizePolicy(QExpanding, QExpanding)
         QPreferred = QtWidgets.QSizePolicy.Policy.Preferred
-        preferred_policy = QtWidgets.QSizePolicy(QPreferred, QPreferred)
+        expand_policy = QtWidgets.QSizePolicy(QExpanding, QExpanding)
+        preferred_policy = QtWidgets.QSizePolicy(QPreferred, QExpanding)
+
+        self.win.horizontalLayout.setContentsMargins(4, 4, 4, 4)
+        self.win.horizontalLayout.setSpacing(8)
+        self.win.horizontalLayout.setStretch(0, 0)
+        self.win.horizontalLayout.setStretch(1, 1)
+        self.win.control_panel.setSizePolicy(preferred_policy)
+        self._resize_filter = _CentralResizeFilter(self._update_control_panel_max_width)
+        self.win.centralwidget.installEventFilter(self._resize_filter)
+        self._update_control_panel_max_width()
 
         self.plotwdg = MplCanvas()
         self.win.plotspace.addWidget(self.plotwdg)
@@ -223,7 +243,14 @@ class MainApplication:
         self.set_status_message(LOAD_IMAGE_MESSAGE)
 
     def show(self):
+        self._update_control_panel_max_width()
         self.win.show()
+
+    def _update_control_panel_max_width(self):
+        width = self.win.centralwidget.width()
+        if width <= 0:
+            width = self.win.width()
+        self.win.control_panel.setMaximumWidth(int(width * 0.30))
 
     def has_image_loaded(self):
         return self.image_data.imgdata is not None
