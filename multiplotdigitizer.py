@@ -107,6 +107,7 @@ class MainApplication:
         self.locked_mpl_x = None
         self.vertical_guide = None
         self.preview_marker = None
+        self.pending_bottom_marker = None
 
         self.imgaxes.plot_axes(self.plotwdg.ax_main, self.plotwdg.fig.canvas)
         self.imgaxes.plot_axes(self.plotwdg.ax_inset, self.plotwdg.fig.canvas, markersize=16)
@@ -143,6 +144,7 @@ class MainApplication:
         self.win.editdatasetbutton.setVisible(False)
         self.win.loadcsv_button.setVisible(False)
 
+        self.hide_magnifier()
         self.set_status_message(AXIS_STEP_MESSAGES["xaxis1"])
 
     def show(self):
@@ -246,6 +248,7 @@ class MainApplication:
             self.locked_mpl_x = event.xdata
             self.state.mode = "select_datapoint_top"
             self.draw_vertical_guide()
+            self.draw_pending_bottom_marker()
             self.set_status_message(
                 "Now click the matching point on the top plot along the dashed vertical line."
             )
@@ -276,6 +279,7 @@ class MainApplication:
             self.get_active_dataset().append_point(point)
             self.clear_vertical_guide()
             self.clear_preview_marker()
+            self.clear_pending_bottom_marker()
             self.pending_bottom_mpl = None
             self.locked_mpl_x = None
             self.state.mode = "select_datapoint_bottom"
@@ -288,6 +292,7 @@ class MainApplication:
             self.locked_mpl_x = None
             self.clear_vertical_guide()
             self.clear_preview_marker()
+            self.clear_pending_bottom_marker()
             self.state.mode = "select_datapoint_bottom"
             self.set_status_message(
                 "Cancelled top-plot selection. Click a point on a curve in the bottom plot."
@@ -298,9 +303,25 @@ class MainApplication:
         self.vertical_guide = self.plotwdg.ax_main.axvline(
             self.locked_mpl_x,
             linestyle='--',
-            color='0.45',
-            linewidth=1.2,
+            color='purple',
+            linewidth=3.0,
+            alpha=0.8,
         )
+        self.plotwdg.fig.canvas.draw_idle()
+
+    def draw_pending_bottom_marker(self):
+        self.clear_pending_bottom_marker()
+        if self.pending_bottom_mpl is None:
+            return
+        self.pending_bottom_marker = self.plotwdg.ax_main.plot(
+            [self.pending_bottom_mpl.x],
+            [self.pending_bottom_mpl.y],
+            linestyle="",
+            marker="o",
+            color="green",
+            alpha=0.9,
+            markersize=8,
+        )[0]
         self.plotwdg.fig.canvas.draw_idle()
 
     def clear_vertical_guide(self):
@@ -312,6 +333,34 @@ class MainApplication:
         if self.preview_marker is not None:
             self.preview_marker.remove()
             self.preview_marker = None
+
+    def clear_pending_bottom_marker(self):
+        if self.pending_bottom_marker is not None:
+            self.pending_bottom_marker.remove()
+            self.pending_bottom_marker = None
+
+    def is_ctrl_held(self):
+        modifiers = QtWidgets.QApplication.keyboardModifiers()
+        return bool(modifiers & QtCore.Qt.ControlModifier)
+
+    def hide_magnifier(self):
+        self.plotwdg.ax_inset.set_visible(False)
+
+    def show_magnifier_at(self, event):
+        fig = self.plotwdg.fig
+        canvas = fig.canvas
+        inset_size = self.plotwdg.inset_size
+        xmax = fig.get_figwidth() * fig.get_dpi()
+        ymax = fig.get_figheight() * fig.get_dpi()
+        x_pct = event.x / xmax
+        y_pct = event.y / ymax
+
+        self.plotwdg.ax_inset.set_visible(True)
+        self.plotwdg.ax_inset.set_position(
+            [x_pct - inset_size / 2, y_pct - inset_size / 2, inset_size, inset_size]
+        )
+        self.update_inset(event.x, event.y)
+        canvas.draw_idle()
 
     def update_inset(self, x, y):
         fig = self.plotwdg.fig
@@ -331,16 +380,11 @@ class MainApplication:
     def motion_cb(self, event):
         fig = self.plotwdg.fig
         canvas = fig.canvas
-        xmax = fig.get_figwidth() * fig.get_dpi()
-        ymax = fig.get_figheight() * fig.get_dpi()
-        x_pct = event.x / xmax
-        y_pct = event.y / ymax
-        inset_size = self.plotwdg.inset_size
 
-        self.plotwdg.ax_inset.set_position(
-            [x_pct - inset_size / 2, y_pct - inset_size / 2, inset_size, inset_size]
-        )
-        self.update_inset(event.x, event.y)
+        if self.is_ctrl_held():
+            self.show_magnifier_at(event)
+        else:
+            self.hide_magnifier()
 
         if self.state.mode == "select_datapoint_top" and event.ydata is not None:
             if self.preview_marker is None:
@@ -416,6 +460,7 @@ class MainApplication:
         self.locked_mpl_x = None
         self.clear_vertical_guide()
         self.clear_preview_marker()
+        self.clear_pending_bottom_marker()
         self.set_status_message(AXIS_STEP_MESSAGES["xaxis1"])
 
     def new_dataset_cb(self):
@@ -511,6 +556,8 @@ class MainApplication:
         self.locked_mpl_x = None
         self.vertical_guide = None
         self.preview_marker = None
+        self.pending_bottom_marker = None
+        self.hide_magnifier()
         self.imgaxes.plot_axes(self.plotwdg.ax_main, self.plotwdg.fig.canvas)
         self.imgaxes.plot_axes(self.plotwdg.ax_inset, self.plotwdg.fig.canvas, markersize=16)
         self.set_status_message(AXIS_STEP_MESSAGES["xaxis1"])
@@ -522,6 +569,7 @@ class MainApplication:
         self.locked_mpl_x = None
         self.clear_vertical_guide()
         self.clear_preview_marker()
+        self.clear_pending_bottom_marker()
         self.state.mode = "select_datapoint_bottom" if self.state.axes_ready else "select_axes"
         self.replot_active_dataset()
         if self.state.axes_ready:
