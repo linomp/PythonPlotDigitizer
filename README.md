@@ -2,6 +2,7 @@
 
 A desktop tool for digitizing stacked pump performance charts, typically **head vs flow** on the bottom plot and **power vs flow** on the top plot, sharing a common flow (x) axis.
 
+This project is based on : https://github.com/sjgallagher2/PythonPlotDigitizer
 
 ## Installation
 
