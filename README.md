@@ -22,13 +22,6 @@ On Linux, if the app fails to start with a Qt `xcb` plugin error, install:
 sudo apt install libxcb-xinerama0
 ```
 
-Alternatively, run with Wayland:
-
-```bash
-QT_QPA_PLATFORM=wayland python multiplotdigitizer.py
-```
-
-
 ## Run
 
 From the project root:
@@ -75,11 +68,9 @@ Use **Recalibrate axes** to redo axis calibration without reloading the image. *
 | `power_kW` | Filled when Mechanical (P2) is selected |
 | `speed_RPM` | Speed from the RPM input field |
 
-All numeric values are rounded to one decimal place. Clipboard output is tab-separated with a header row, ready to paste into Google Sheets.
-
+All numeric values are rounded to one decimal place. 
 
 ## Tips
 
 - Hold **Ctrl** while moving the mouse to enable the magnifier inset.
 - **Right-click** cancels an in-progress top-plot selection, or removes the last completed datapoint when picking on the bottom plot.
-- Anchor markers: blue = x-axis and bottom y-axis, orange = top y-axis. Datapoints: green = bottom, red = top.
