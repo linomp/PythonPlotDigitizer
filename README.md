@@ -45,7 +45,7 @@ Supported image formats: PNG, JPG, BMP.
    - Top plot y-axis start and end  
    Click each point on the chart, then enter its known value. Right-click undoes the previous anchor.
 3. **Digitize points** — click a point on a **bottom** plot curve (green marker), then click the matching point on the **top** plot at the same flow (red marker). A purple dashed vertical line links the two selections.
-4. **Export** — use **Export to SAM4-compliant CSV** or **Add to Clipboard**.
+4. **Export** — use **Export to CSV** or **Add to Clipboard**.
 
 
 ## Configuration
